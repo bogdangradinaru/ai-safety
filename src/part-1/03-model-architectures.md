@@ -205,7 +205,7 @@ In this chapter, $f_\theta$ — the "model" — is opened up and explained. The 
 1. **Building blocks** (Section 3.2): the small parts every neural network is made of.
 2. **Training mechanics** (Section 3.3): how a network adjusts itself to make fewer mistakes.
 3. [**Generalisation**](#glossary-generalisation) (Section 3.4): how to make sure the network also works on data it has never seen, including the settings ([hyperparameters](#glossary-hyperparameter)) that control training.
-4. **Architecture families** (Section 3.5): [MLPs](#glossary-mlp), [CNNs](#glossary-cnn), [LSTMs](#glossary-rnn), [encoder–decoders](#glossary-encoder-decoder), [transformers](#glossary-transformer), [point-cloud networks](#glossary-point-cloud) and [bird's-eye-view (BEV) networks](#glossary-bev).
+4. **Architecture families** (Section 3.5): [MLPs](#glossary-mlp), [CNNs](#glossary-cnn), [LSTMs](#glossary-rnn), [encoder–decoders](#glossary-encoder-decoder), [transformers](#glossary-transformer), [graph neural networks](#glossary-gnn), [point-cloud networks](#glossary-point-cloud) and [bird's-eye-view (BEV) networks](#glossary-bev).
 5. **Putting it together** (Section 3.6): how the pieces combine into a complete perception network.
 
 > **Note:** This chapter explains the ideas. Where each model is *used* in a vehicle is the subject of Chapter 4, how the models fit into a complete driving system is covered in Chapter 5, and how they are made small and fast enough to run on vehicle hardware is covered in Chapter 6.
@@ -1054,7 +1054,7 @@ $$
 \text{Attention}(Q,K,V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
 $$
 
-Attention is explained fully in Section 3.5.5 as the core of the transformer.
+Attention is explained fully in Section 3.5.5.2 as the core of the transformer.
 
 ### 3.2.10 Parameters versus hyperparameters
 
@@ -1893,7 +1893,7 @@ In the update rules below, [$g$](#notation-gradient) denotes the current gradien
 <button type="button" id="optim-reset">Reset</button>
 </div>
 <canvas id="optim-canvas" width="560" height="300" role="img" aria-label="Optimiser path on a two-dimensional quadratic loss"></canvas>
-<p class="aisw-hint">Minimise L(x, y) = (x² + 10y²)/2 from (4, 4). Each point is an update; the minimum is at (0, 0). All methods use the exact same gradient, with no mini-batch noise. Changing the method or learning rate restarts the path.</p>
+<p class="aisw-hint">Minimise L(x, y) = (x² + 10y²)/2 from (4, 4). This teaching loss is used because its minimum is known exactly at (0, 0), and its different curvature in the x and y directions makes it useful for comparing how optimisation algorithms update parameters. Each point is an update. All methods use the same gradient, with no mini-batch noise, and changing the method or learning rate restarts the path. In real applications, loss functions are selected according to the model's task, outputs and training objectives; see <a href="#loss-functions">Loss functions</a>.</p>
 <div id="optim-stats" class="aisw-stats" aria-live="polite"></div>
 </div>
 
@@ -2223,23 +2223,326 @@ In an **autoencoder**, the decoder reconstructs the input, enabling unsupervised
 </div>
 ```
 
-<script src="architecture-widgets.js"></script>
-
 ### 3.5.5 Transformers and Attention
 
 **Transformers** use attention to relate tokens—such as image patches, objects or map elements—and can process them in parallel. Each block combines attention with an MLP, residual connections and normalisation (Section 3.2). Self-attention relates tokens within one input; cross-attention combines information from different inputs, as in camera-to-BEV models.
+
+```
+Input -> Tokens + positions -> [Transformer block] × N -> Head -> Output
+```
+
+The following sub-sections follow this pipeline: how inputs become tokens (3.5.5.1), how attention relates them (3.5.5.2 and 3.5.5.3), how the block is assembled (3.5.5.4), and which variants are used in practice (3.5.5.5).
+
+#### 3.5.5.1 Input embeddings and positional information
+
+A transformer does not read pixels, points or objects directly. It reads **tokens**: vectors of a fixed size [$d_{model}$](#notation-transformer). An **input embedding** turns each input unit into such a vector, usually with a learned linear projection $W_E$ (Section 3.2.3). What counts as a token depends on the data:
+
+| Input | Token | Example |
+|---|---|---|
+| Camera image | Image patch | A $640\times640$ image cut into $16\times16$ patches gives $40\times40 = 1\,600$ tokens |
+| LiDAR | Pillar or voxel | One token per non-empty pillar (Section 3.5.7) |
+| Detected objects | Object | One token per tracked vehicle or pedestrian |
+| Map | Lane or polyline segment | One token per lane segment |
+
+Attention treats its input as an unordered set: shuffling the tokens only shuffles the outputs. Position therefore has to be supplied separately, by adding a [**positional encoding**](#glossary-attention-patterns) to each token embedding:
+
+$$
+\mathrm{PE}(pos, 2i) = \sin\!\left(\frac{pos}{10000^{2i/d_{model}}}\right), \qquad \mathrm{PE}(pos, 2i+1) = \cos\!\left(\frac{pos}{10000^{2i/d_{model}}}\right)
+$$
+
+Here $pos$ is the token position and $i$ indexes the embedding dimensions. Common choices are fixed sinusoidal encodings (above), learned position vectors (as in ViT), and relative or rotary encodings that depend on the distance between two tokens. In driving, positions are often two- or three-dimensional: pixel coordinates, camera rays, BEV grid cells or time stamps.
+
+**Interactive: tokens, position and patch order.** Four patches become four tokens. Shuffle them and compare the pooled attention output with and without positional information; change the patch size to see how the token count changes.
+
+```{=html}
+<div id="emb-explorer" class="aisafety-widget">
+<div class="aisw-controls">
+<label>Patch size <select id="emb-size"><option value="16" selected>16 × 16</option><option value="32">32 × 32</option><option value="64">64 × 64</option></select></label>
+<label>Positional information <select id="emb-pos"><option value="off" selected>Not added</option><option value="on">Added to each slot</option></select></label>
+<button type="button" id="emb-shuffle">Shuffle patches</button>
+<button type="button" id="emb-reset">Reset</button>
+</div>
+<div class="architecture-graph-scroll">
+<svg class="architecture-graph" viewBox="0 0 600 235" aria-hidden="true">
+<text class="graph-heading" x="85" y="22">Slot 1</text><text class="graph-heading" x="230" y="22">Slot 2</text><text class="graph-heading" x="375" y="22">Slot 3</text><text class="graph-heading" x="520" y="22">Slot 4</text>
+<rect id="emb-patch-1" x="55" y="34" width="60" height="56" rx="6" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/>
+<rect id="emb-patch-2" x="200" y="34" width="60" height="56" rx="6" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/>
+<rect id="emb-patch-3" x="345" y="34" width="60" height="56" rx="6" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/>
+<rect id="emb-patch-4" x="490" y="34" width="60" height="56" rx="6" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/>
+<text id="emb-graph-content-1" class="graph-caption" x="85" y="110"></text><text id="emb-graph-content-2" class="graph-caption" x="230" y="110"></text><text id="emb-graph-content-3" class="graph-caption" x="375" y="110"></text><text id="emb-graph-content-4" class="graph-caption" x="520" y="110"></text>
+<text id="emb-graph-pos-1" class="graph-caption" x="85" y="132"></text><text id="emb-graph-pos-2" class="graph-caption" x="230" y="132"></text><text id="emb-graph-pos-3" class="graph-caption" x="375" y="132"></text><text id="emb-graph-pos-4" class="graph-caption" x="520" y="132"></text>
+<line class="graph-input-edge" x1="85" y1="140" x2="85" y2="156"/><line class="graph-input-edge" x1="230" y1="140" x2="230" y2="156"/><line class="graph-input-edge" x1="375" y1="140" x2="375" y2="156"/><line class="graph-input-edge" x1="520" y1="140" x2="520" y2="156"/>
+<g class="graph-cell"><rect x="51" y="158" width="68" height="40" rx="8"/><text id="emb-graph-token-1" class="graph-value" x="85" y="184"></text></g>
+<g class="graph-cell"><rect x="196" y="158" width="68" height="40" rx="8"/><text id="emb-graph-token-2" class="graph-value" x="230" y="184"></text></g>
+<g class="graph-cell"><rect x="341" y="158" width="68" height="40" rx="8"/><text id="emb-graph-token-3" class="graph-value" x="375" y="184"></text></g>
+<g class="graph-cell"><rect x="486" y="158" width="68" height="40" rx="8"/><text id="emb-graph-token-4" class="graph-value" x="520" y="184"></text></g>
+<text class="graph-caption" x="85" y="220">token</text><text class="graph-caption" x="230" y="220">token</text><text class="graph-caption" x="375" y="220">token</text><text class="graph-caption" x="520" y="220">token</text>
+</svg>
+</div>
+<div class="architecture-flow" aria-label="Embedding and positional-information stages">
+<div><strong>1. Tokens (content + position)</strong><output id="emb-tokens"></output></div>
+<div><strong>2. Pooled attention output</strong><output id="emb-output"></output></div>
+<div><strong>3. Compared with original order</strong><output id="emb-compare"></output></div>
+</div>
+<p class="aisw-hint">Each patch's hand-set brightness becomes one token value. A simple attention step (score = 2 × token value) pools the four tokens into one output. Without positional information, the pooled output is the same for every patch order, because attention treats its input as an unordered set. Adding a fixed position value to each slot makes the output depend on the order. The patch-size control only changes the token count for a 640 × 640 image. Values are dimensionless; this is not a trained model.</p>
+<div id="emb-stats" class="aisw-stats" aria-live="polite"></div>
+</div>
+```
+
+#### 3.5.5.2 Self-attention and cross-attention
+
+Each token is projected into a query, a key and a value using three learned matrices (Section 3.2.9): $Q = XW^Q$, $K = XW^K$, $V = XW^V$. The output is the weighted mix of values:
+
+$$
+\text{Attention}(Q,K,V) = \text{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+$$
+
+> **Worked example.** One token has query $q=(1,0)$ and attends to three tokens with keys $k_1=(1,0)$, $k_2=(0,1)$, $k_3=(1,1)$ and values $v_1=(1,0)$, $v_2=(0,1)$, $v_3=(2,2)$, with $d_k=2$.
+>
+> - Scores $q\cdot k_j = 1,\ 0,\ 1$; scaled by $1/\sqrt{2}$: $0.71,\ 0,\ 0.71$.
+> - Softmax gives weights $0.40,\ 0.20,\ 0.40$, which sum to 1.
+> - Output $= 0.40\,v_1 + 0.20\,v_2 + 0.40\,v_3 \approx (1.20,\ 1.00)$.
+>
+> Tokens 1 and 3 match the query best, so they dominate the result.
+
+The two forms of attention differ only in where $Q$, $K$ and $V$ come from:
+
+| Form | $Q$ comes from | $K$ and $V$ come from | Typical use |
+|---|---|---|---|
+| **Self-attention** | Input X | The same input X | Relating image patches, objects or map elements to each other |
+| **Cross-attention** | Input A (for example, queries) | Input B (for example, image features) | DETR object queries reading image features; BEVFormer BEV queries reading camera features |
+
+**Interactive: attention weights.** Switch between self-attention and cross-attention, pick a query row, and turn the $\sqrt{d_k}$ scaling on or off. With self-attention, scaling and row 1, the widget reproduces the worked example above.
+
+```{=html}
+<div id="attn-explorer" class="aisafety-widget">
+<div class="aisw-controls">
+<label>Mode <select id="attn-mode"><option value="self" selected>Self-attention</option><option value="cross">Cross-attention</option></select></label>
+<label>Query row <select id="attn-row"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select></label>
+<label>Score scaling <select id="attn-scale"><option value="on" selected>Divide by √d_k</option><option value="off">No scaling</option></select></label>
+</div>
+<div class="architecture-graph-scroll">
+<svg class="architecture-graph" viewBox="0 0 600 250" aria-hidden="true">
+<text class="graph-heading" x="300" y="22">Attention weights (each row sums to 1)</text>
+<text id="attn-collabel-1" class="graph-caption" x="212" y="52"></text><text id="attn-collabel-2" class="graph-caption" x="322" y="52"></text><text id="attn-collabel-3" class="graph-caption" x="432" y="52"></text>
+<text id="attn-rowlabel-1" class="graph-caption" x="80" y="96"></text><text id="attn-rowlabel-2" class="graph-caption" x="80" y="154"></text><text id="attn-rowlabel-3" class="graph-caption" x="80" y="212"></text>
+<g id="attn-row-1" class="attn-row" data-status="selected">
+<g class="attn-cell"><rect id="attn-cell-1-1" x="160" y="64" width="104" height="54" fill="#ffffff"/><text id="attn-w-1-1" x="212" y="96"></text></g>
+<g class="attn-cell"><rect id="attn-cell-1-2" x="270" y="64" width="104" height="54" fill="#ffffff"/><text id="attn-w-1-2" x="322" y="96"></text></g>
+<g class="attn-cell"><rect id="attn-cell-1-3" x="380" y="64" width="104" height="54" fill="#ffffff"/><text id="attn-w-1-3" x="432" y="96"></text></g>
+</g>
+<g id="attn-row-2" class="attn-row" data-status="active">
+<g class="attn-cell"><rect id="attn-cell-2-1" x="160" y="122" width="104" height="54" fill="#ffffff"/><text id="attn-w-2-1" x="212" y="154"></text></g>
+<g class="attn-cell"><rect id="attn-cell-2-2" x="270" y="122" width="104" height="54" fill="#ffffff"/><text id="attn-w-2-2" x="322" y="154"></text></g>
+<g class="attn-cell"><rect id="attn-cell-2-3" x="380" y="122" width="104" height="54" fill="#ffffff"/><text id="attn-w-2-3" x="432" y="154"></text></g>
+</g>
+<g id="attn-row-3" class="attn-row" data-status="active">
+<g class="attn-cell"><rect id="attn-cell-3-1" x="160" y="180" width="104" height="54" fill="#ffffff"/><text id="attn-w-3-1" x="212" y="212"></text></g>
+<g class="attn-cell"><rect id="attn-cell-3-2" x="270" y="180" width="104" height="54" fill="#ffffff"/><text id="attn-w-3-2" x="322" y="212"></text></g>
+<g class="attn-cell"><rect id="attn-cell-3-3" x="380" y="180" width="104" height="54" fill="#ffffff"/><text id="attn-w-3-3" x="432" y="212"></text></g>
+</g>
+</svg>
+</div>
+<div class="architecture-flow" aria-label="Attention calculation for the selected query">
+<div><strong>1. Selected query</strong><output id="attn-query"></output></div>
+<div><strong>2. Attention weights over the keys</strong><output id="attn-weights"></output></div>
+<div><strong>3. Output (weighted mix of values)</strong><output id="attn-output"></output></div>
+</div>
+<p class="aisw-hint">Hand-set two-dimensional vectors: the three keys are (1, 0), (0, 1) and (1, 1), and the three values are (1, 0), (0, 1) and (2, 2). In self-attention the queries are the keys themselves; in cross-attention two BEV-cell queries, (0, 2) and (2, 0), read the three camera features. Darker cells mean larger weights; the weights are also printed as numbers. This is a teaching model, not a trained network.</p>
+<div id="attn-stats" class="aisw-stats" aria-live="polite"></div>
+</div>
+```
+
+#### 3.5.5.3 Multi-head attention
+
+One attention operation produces one set of weights, so it can only emphasise one kind of relationship at a time. **Multi-head attention** runs $h$ attention operations in parallel, each with its own projections $W_i^Q$, $W_i^K$, $W_i^V$, and combines the results:
+
+$$
+\text{MultiHead}(X) = \text{Concat}(\text{head}_1,\dots,\text{head}_h)\,W^O, \qquad \text{head}_i = \text{Attention}(XW_i^Q,\ XW_i^K,\ XW_i^V)
+$$
+
+For example, with $d_{model}=256$ and $h=8$ heads, each head works with $d_k = 256/8 = 32$ dimensions, so the total cost is similar to one large head. Different heads can learn to focus on different relations, such as nearby objects, objects in the same lane or the same object at earlier time steps.
+
+Every token is compared with every other token, so the attention matrix has $n^2$ entries per head and layer. For the 1 600 patch tokens in Section 3.5.5.1 this is $1\,600^2 = 2\,560\,000$ entries, which is why high-resolution inputs are costly (Section 3.5.5.5).
+
+**Interactive: two heads, two kinds of relationship.** Choose a query token and compare what a proximity head and a same-type head attend to.
+
+```{=html}
+<div id="mh-explorer" class="aisafety-widget">
+<div class="aisw-controls">
+<label>Query token <select id="mh-query"><option value="1" selected>Car A</option><option value="2">Pedestrian A</option><option value="3">Car B</option><option value="4">Pedestrian B</option></select></label>
+<label>Number of heads <select id="mh-heads"><option value="2" selected>2</option><option value="1">1</option></select></label>
+</div>
+<div class="architecture-graph-scroll">
+<svg class="architecture-graph" viewBox="0 0 600 230" aria-hidden="true">
+<text class="graph-heading" x="300" y="18">Attention weights of the query token over all tokens</text>
+<text class="graph-caption" x="201" y="40">Car A</text><text class="graph-caption" x="293" y="40">Pedestrian A</text><text class="graph-caption" x="385" y="40">Car B</text><text class="graph-caption" x="477" y="40">Pedestrian B</text>
+<text class="graph-caption" x="201" y="56">x = 0 · v = 0.8</text><text class="graph-caption" x="293" y="56">x = 1 · v = 0.2</text><text class="graph-caption" x="385" y="56">x = 4 · v = 0.6</text><text class="graph-caption" x="477" y="56">x = 5 · v = 0.1</text>
+<g id="mh-row-1" class="attn-row" data-status="active">
+<text class="graph-heading" x="82" y="94">Head 1</text><text class="graph-caption" x="82" y="110">favours nearby</text>
+<g class="attn-cell"><rect id="mh-h1-1" x="157" y="70" width="88" height="52" fill="#ffffff"/><text id="mh-h1-w-1" x="201" y="101"></text></g>
+<g class="attn-cell"><rect id="mh-h1-2" x="249" y="70" width="88" height="52" fill="#ffffff"/><text id="mh-h1-w-2" x="293" y="101"></text></g>
+<g class="attn-cell"><rect id="mh-h1-3" x="341" y="70" width="88" height="52" fill="#ffffff"/><text id="mh-h1-w-3" x="385" y="101"></text></g>
+<g class="attn-cell"><rect id="mh-h1-4" x="433" y="70" width="88" height="52" fill="#ffffff"/><text id="mh-h1-w-4" x="477" y="101"></text></g>
+</g>
+<g id="mh-row-2" class="attn-row" data-status="active">
+<text class="graph-heading" x="82" y="158">Head 2</text><text class="graph-caption" x="82" y="174">favours same type</text>
+<g class="attn-cell"><rect id="mh-h2-1" x="157" y="134" width="88" height="52" fill="#ffffff"/><text id="mh-h2-w-1" x="201" y="165"></text></g>
+<g class="attn-cell"><rect id="mh-h2-2" x="249" y="134" width="88" height="52" fill="#ffffff"/><text id="mh-h2-w-2" x="293" y="165"></text></g>
+<g class="attn-cell"><rect id="mh-h2-3" x="341" y="134" width="88" height="52" fill="#ffffff"/><text id="mh-h2-w-3" x="385" y="165"></text></g>
+<g class="attn-cell"><rect id="mh-h2-4" x="433" y="134" width="88" height="52" fill="#ffffff"/><text id="mh-h2-w-4" x="477" y="165"></text></g>
+</g>
+<text class="graph-caption" x="339" y="214">Head outputs are concatenated, then multiplied by W^O</text>
+</svg>
+</div>
+<div class="architecture-flow" aria-label="Multi-head attention outputs">
+<div><strong>1. Head 1 output</strong><output id="mh-head1"></output></div>
+<div><strong>2. Head 2 output</strong><output id="mh-head2"></output></div>
+<div><strong>3. Concatenated</strong><output id="mh-concat"></output></div>
+</div>
+<p class="aisw-hint">Four road users with hand-set positions x and speeds v. Head 1 scores tokens by closeness (−|x<sub>i</sub> − x<sub>j</sub>|); head 2 gives a score of 2 to tokens of the same type and 0 otherwise. Each head outputs the weighted average of the speeds. In a real transformer, each head learns its own projections, and the relations are not hand-set. Darker cells mean larger weights; the weights are also printed as numbers.</p>
+<div id="mh-stats" class="aisw-stats" aria-live="polite"></div>
+</div>
+```
+
+#### 3.5.5.4 Transformer block: attention, feed-forward network, residual connections and normalisation
+
+A transformer block combines four components that were introduced in Section 3.2:
+
+```
+x -> LayerNorm -> Multi-head attention -> (+ x) -> LayerNorm -> Feed-forward network -> (+ x) -> output
+```
+
+$$
+\mathbf{x}' = \mathbf{x} + \text{MultiHead}\big(\text{LN}(\mathbf{x})\big), \qquad \mathbf{y} = \mathbf{x}' + \text{FFN}\big(\text{LN}(\mathbf{x}')\big)
+$$
+
+- **Attention** mixes information *between* tokens (Sections 3.5.5.2 and 3.5.5.3).
+- **Feed-forward network (FFN)** is a small MLP (Section 3.5.1) applied to each token separately, usually with a hidden layer four times as wide and a GELU activation (Section 3.2.4). It processes each token *individually*.
+- **Residual connections** add the input to each sub-layer's output (Section 3.2.8), so deep stacks remain trainable.
+- **Layer normalisation** (LN, Section 3.2.6) keeps the values in a stable range. The form above applies it *before* each sub-layer (**pre-LN**), which is generally easier to train than the original *post-LN* form, which applies it after the addition.
+
+> **Parameter count.** For $d_{model}=256$ and a hidden FFN width of 1 024, ignoring biases and LayerNorm: attention has $4\times256^2 = 262\,144$ weights ($W^Q$, $W^K$, $W^V$, $W^O$), and the FFN has $2\times256\times1\,024 = 524\,288$. One block therefore has about $786\,000$ parameters. A network stacks $N$ such blocks.
+
+Transformers are usually trained with the techniques from Section 3.3: AdamW (Section 3.3.6), learning-rate warm-up (Section 3.3.7) and gradient clipping (Section 3.3.8). In an encoder–decoder transformer, the decoder block additionally uses masked self-attention and a cross-attention layer that reads the encoder output.
+
+**Interactive: one pass through a pre-LN block.** Step through the block for a single three-value token, or move a slider to recalculate the whole block.
+
+```{=html}
+<div id="blk-explorer" class="aisafety-widget">
+<div class="aisw-controls">
+<label>x<sub>1</sub> <input type="range" id="blk-x1" min="0" max="4" step="0.5" value="1"> <span id="blk-x1-value"></span></label>
+<label>x<sub>2</sub> <input type="range" id="blk-x2" min="0" max="4" step="0.5" value="3"> <span id="blk-x2-value"></span></label>
+<label>x<sub>3</sub> <input type="range" id="blk-x3" min="0" max="4" step="0.5" value="2"> <span id="blk-x3-value"></span></label>
+<button type="button" id="blk-step">Next step</button>
+<button type="button" id="blk-reset">Reset</button>
+</div>
+<div class="architecture-graph-scroll">
+<svg class="architecture-graph" viewBox="0 0 600 205" aria-hidden="true">
+<text class="graph-caption" x="125" y="42">residual connection</text>
+<text class="graph-caption" x="406" y="188">residual connection</text>
+<path class="graph-input-edge" fill="none" d="M 8 108 L 8 50 L 242 50 L 242 80"/>
+<path class="graph-input-edge" fill="none" d="M 289 108 L 289 168 L 524 168 L 524 136"/>
+<g class="graph-edges"><line x1="0" y1="108" x2="14" y2="108"/><line x1="94" y1="108" x2="108" y2="108"/><line x1="188" y1="108" x2="202" y2="108"/><line x1="282" y1="108" x2="296" y2="108"/><line x1="376" y1="108" x2="390" y2="108"/><line x1="470" y1="108" x2="484" y2="108"/><line x1="564" y1="108" x2="598" y2="108"/></g>
+<g id="blk-box-1" class="graph-cell" data-status="pending"><rect x="14" y="80" width="80" height="56" rx="8"/><text class="graph-caption" x="54" y="112">LayerNorm</text></g>
+<g id="blk-box-2" class="graph-cell" data-status="pending"><rect x="108" y="80" width="80" height="56" rx="8"/><text class="graph-caption" x="148" y="112">Attention</text></g>
+<g id="blk-box-3" class="graph-cell" data-status="pending"><rect x="202" y="80" width="80" height="56" rx="8"/><text class="graph-caption" x="242" y="112">Add (+ x)</text></g>
+<g id="blk-box-4" class="graph-cell" data-status="pending"><rect x="296" y="80" width="80" height="56" rx="8"/><text class="graph-caption" x="336" y="112">LayerNorm</text></g>
+<g id="blk-box-5" class="graph-cell" data-status="pending"><rect x="390" y="80" width="80" height="56" rx="8"/><text class="graph-caption" x="430" y="112">FFN</text></g>
+<g id="blk-box-6" class="graph-cell" data-status="pending"><rect x="484" y="80" width="80" height="56" rx="8"/><text class="graph-caption" x="524" y="112">Add (+ x')</text></g>
+</svg>
+</div>
+<div class="architecture-flow" aria-label="Transformer block values">
+<div><strong>1. Input x</strong><output id="blk-input"></output></div>
+<div><strong>2. After attention + residual</strong><output id="blk-mid"></output></div>
+<div><strong>3. Block output</strong><output id="blk-output"></output></div>
+</div>
+<p class="aisw-hint">A single three-value token with hand-set, untrained weight matrices: the attention step is a fixed 3 × 3 linear map (a real block would mix information between tokens), and the feed-forward network expands to four values, applies ReLU (real transformers often use GELU) and contracts back. LayerNorm uses scale 1 and shift 0. Moving a slider recalculates all stages. This is a teaching model, not a trained network.</p>
+<div id="blk-stats" class="aisw-stats" aria-live="polite"></div>
+</div>
+```
+
+#### 3.5.5.5 Transformer variants
+
+| Model | Key idea | Automotive relevance |
+|---|---|---|
+| **Transformer** | Original attention-based encoder–decoder architecture for language | Basis of the variants below |
+| **ViT** | Treats an image as a sequence of patches | Camera backbone |
+| **Swin** | Computes attention within shifted local windows, so cost grows linearly with image size | Backbone for high-resolution images |
+| **DETR** | Uses learned object queries that cross-attend to image features | Object detection without hand-designed anchors or NMS |
+| **Deformable DETR** | Each query attends only to a few sampled locations | Faster training and better small-object detection |
+| **BEVFormer** | BEV queries cross-attend to multi-camera features (Section 3.5.8) | Camera-based BEV perception |
+
+Variants also differ in how the blocks are arranged: **encoder-only** models (ViT) produce features for a downstream head, **decoder-only** models generate sequences token by token, and **encoder–decoder** models (DETR) map one set of tokens to another. To reduce the quadratic attention cost, efficient variants restrict each token to a local window (Swin), a few sampled positions (Deformable DETR) or a low-rank approximation (linear attention).
+
+Transformers capture long-range relationships and are used in vision, detection, trajectory prediction and sensor fusion. They are often data- and compute-intensive, and their memory use and latency are important deployment constraints (Chapter 6). Attention weights show where the model looked, but they are not a reliable explanation of why it produced a particular output.
+
+### 3.5.6 Graph Neural Networks (GNN)
+
+Some driving data is neither a grid nor a sequence but a set of **entities and their relationships**: vehicles, pedestrians, lane segments, traffic lights, and the connections between them. A **graph neural network** represents this as a graph $G=(V,E)$ with a feature vector on every node and an edge wherever two entities are related, for example by proximity or lane connectivity.
+
+A GNN layer updates each node by **message passing**: every node collects information from its neighbours and combines it with its own state.
+
+$$
+\mathbf{h}_v^{(l+1)} = \phi\Big(\mathbf{h}_v^{(l)},\ \underset{u \in \mathcal{N}(v)}{\text{AGG}}\ \psi\big(\mathbf{h}_u^{(l)}\big)\Big)
+$$
+
+where [$\mathbf{h}_v^{(l)}$](#notation-graph) is the feature vector of node $v$ after layer $l$, $\mathcal{N}(v)$ is its set of neighbours, $\psi$ builds a message from a neighbour, AGG combines the messages (for example sum, mean or max, so the result does not depend on neighbour order), and $\phi$ updates the node. After $L$ layers, a node has received information from nodes up to $L$ hops away.
+
+Attention (Section 3.5.5) can be seen as message passing on a fully connected graph. GNNs restrict the neighbourhood to the edges that matter, which is cheaper and builds in structure such as lane connectivity.
+
+```
+Agents + map elements -> Graph (nodes, edges) -> Message passing × L -> Per-node heads -> Future trajectories
+```
 
 **Well-known examples.**
 
 | Model | Key idea |
 |---|---|
-| **Transformer** | Original attention-based architecture for language |
-| **ViT** | Treats an image as a sequence of patches |
-| **DETR** | Uses learned queries to detect objects from image features |
+| **GCN** | Averages neighbour features with fixed weights |
+| **GAT** | Learns an attention weight for each neighbour |
+| **VectorNet** | Encodes map and agent polylines as nodes of a graph, with attention between them |
+| **LaneGCN** | Applies graph convolutions along the lane graph to capture map topology |
 
-Transformers capture long-range relationships and are used in vision, detection, trajectory prediction and sensor fusion. Their attention cost grows quadratically with token count, and they are often data- and compute-intensive.
+GNNs are used for trajectory prediction and for modelling interactions between road users and the map. The graph construction (which nodes, which edges) is a design choice that affects results, and stacking many layers can make node features too similar (*over-smoothing*).
 
-### 3.5.6 Point-Cloud Networks: PointNet and PointPillars
+#### Interactive: message passing on a small driving graph
+
+Choose which node starts with a signal, then press **Next layer** to watch it spread along the edges.
+
+```{=html}
+<div id="gnn-explorer" class="aisafety-widget">
+<div class="aisw-controls">
+<label>Initial signal at <select id="gnn-source"><option value="0" selected>Pedestrian</option><option value="1">Lane segment</option><option value="2">Vehicle</option><option value="3">Ego vehicle</option><option value="4">Traffic light</option></select></label>
+<button type="button" id="gnn-step">Next layer</button>
+<button type="button" id="gnn-reset">Reset</button>
+</div>
+<div class="architecture-graph-scroll">
+<svg class="architecture-graph" viewBox="0 0 540 230" aria-hidden="true">
+<text class="graph-heading" x="270" y="20">new value = ½ × own value + ½ × mean of neighbours</text>
+<g class="graph-edges"><line x1="70" y1="160" x2="200" y2="160"/><line x1="200" y1="160" x2="330" y2="160"/><line x1="330" y1="160" x2="460" y2="160"/><line x1="200" y1="160" x2="200" y2="50"/></g>
+<circle id="gnn-node-0" cx="70" cy="160" r="28" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/><text id="gnn-val-0" class="graph-value" x="70" y="165"></text>
+<circle id="gnn-node-1" cx="200" cy="160" r="28" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/><text id="gnn-val-1" class="graph-value" x="200" y="165"></text>
+<circle id="gnn-node-2" cx="330" cy="160" r="28" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/><text id="gnn-val-2" class="graph-value" x="330" y="165"></text>
+<circle id="gnn-node-3" cx="460" cy="160" r="28" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/><text id="gnn-val-3" class="graph-value" x="460" y="165"></text>
+<circle id="gnn-node-4" cx="200" cy="50" r="28" fill="#ffffff" stroke="#aab8c8" stroke-width="2"/><text id="gnn-val-4" class="graph-value" x="200" y="55"></text>
+<text class="graph-caption" x="70" y="206">Pedestrian</text><text class="graph-caption" x="200" y="206">Lane segment</text><text class="graph-caption" x="330" y="206">Vehicle</text><text class="graph-caption" x="460" y="206">Ego vehicle</text>
+<text class="graph-caption" x="262" y="55">Traffic light</text>
+</svg>
+</div>
+<div class="architecture-flow" aria-label="Message-passing progress">
+<div><strong>1. Layer</strong><output id="gnn-layer"></output></div>
+<div><strong>2. Nodes holding information</strong><output id="gnn-reached"></output></div>
+<div><strong>3. Ego vehicle value</strong><output id="gnn-ego"></output></div>
+</div>
+<p class="aisw-hint">A hand-set graph with five nodes and four edges (pedestrian–lane, lane–vehicle, vehicle–ego, lane–traffic light). Each node holds one dimensionless number; the source node starts at 1 and all others at 0. Each layer replaces a node's value with half its own value plus half the mean of its neighbours' values. A darker orange fill means a larger value. The ego vehicle, three hops from the pedestrian, receives information only after the third layer. This is a teaching model, not a trained GNN.</p>
+<div id="gnn-stats" class="aisw-stats" aria-live="polite"></div>
+</div>
+```
+
+<script src="architecture-widgets.js"></script>
+
+### 3.5.7 Point-Cloud Networks: PointNet and PointPillars
 
 LiDAR produces an unordered, sparse [point cloud](#glossary-point-cloud), unlike an image's regular grid. **PointNet** applies the same small network to each point and combines the results without depending on point order. **PointPillars** bins points into vertical columns, converts those columns to a pseudo-image, and uses a 2D CNN to detect 3D objects.
 
@@ -2249,7 +2552,7 @@ Point cloud -> Pillars -> PointNet per pillar -> Pseudo-image -> 2D CNN -> 3D bo
 
 Other LiDAR detectors include **SECOND**, which uses sparse 3D convolutions, and **CenterPoint**, which predicts object centres on a BEV grid. These models support 3D detection of vehicles, pedestrians and cyclists.
 
-### 3.5.7 Bird's-Eye-View (BEV) Networks
+### 3.5.8 Bird's-Eye-View (BEV) Networks
 
 Bird's-eye view (**BEV**) represents the surroundings in a shared top-down coordinate frame, making it useful for combining sensors and supporting detection, mapping and planning. Camera-based systems must estimate depth to transform perspective images into BEV features.
 
@@ -2269,11 +2572,10 @@ LiDAR point cloud               ->  PointPillars-style encoder ------------>  BE
 
 BEV is used for multi-camera or camera–LiDAR fusion, 3D detection, lane mapping and as an input to motion prediction.
 
-### 3.5.8 Other Architectures (Brief Overview)
+### 3.5.9 Other Architectures (Brief Overview)
 
 Other families you may encounter include:
 
-- **Graph neural networks:** model relationships between entities, such as road users and map elements.
 - **Occupancy networks:** predict which cells in the surrounding 3D space are occupied.
 - **End-to-end driving models:** map sensor inputs directly to plans or controls (Chapter 5).
 - **Generative and vision-language models:** generate data or connect visual input with text.
@@ -2325,6 +2627,7 @@ The same backbone–neck–head pattern also describes a PointPillars detector (
 | **RNN / LSTM / GRU** | Sequences | Built-in memory of the past | Slow to train; weak on very long sequences | Trajectory prediction, tracking |
 | **Encoder–decoder / autoencoder** | Image, sequence | Compact representations; same-size outputs | Needs a well-designed bottleneck | Segmentation, anomaly detection, feature learning |
 | **Transformer** | Tokens (patches, objects, queries) | Captures long-range relations; scales well | Compute grows with square of tokens; data-hungry | Backbones, BEV, prediction, fusion |
+| **GNN** | Graph of entities (agents, lane segments) | Models relationships and map structure explicitly | Graph design is manual; deep stacks over-smooth | Trajectory prediction, interaction modelling |
 | **PointNet / PointPillars** | LiDAR point cloud | Works directly on 3D data; PointPillars is fast | Sparse data; resolution limited by grid | 3D object detection from LiDAR |
 | **BEV networks** | Multi-camera and/or LiDAR | Common top-down frame for fusion and planning | Complex; depth estimation from cameras is hard | 3D detection, mapping, fusion |
 
@@ -2334,7 +2637,7 @@ A neural network is built from simple parts — neurons with weights and biases,
 
 Good training means more than a low training loss: regularisation techniques, a careful train/validation/test split, and well-chosen hyperparameters are what allow a network to generalise to new data.
 
-Different data types call for different architectures: MLPs for vectors, CNNs for images, LSTMs for sequences, encoder–decoders for compression and segmentation, transformers for flexible relationships across tokens, PointPillars for LiDAR point clouds, and BEV networks for a unified top-down view that fuses multiple sensors. In practice they are combined in a backbone–neck–head design. The following chapters show where these models are used in a vehicle (Chapter 4), how they fit into complete driving systems (Chapter 5), and how they are deployed on vehicle hardware (Chapter 6).
+Different data types call for different architectures: MLPs for vectors, CNNs for images, LSTMs for sequences, encoder–decoders for compression and segmentation, transformers for flexible relationships across tokens, graph neural networks for entities and their relationships, PointPillars for LiDAR point clouds, and BEV networks for a unified top-down view that fuses multiple sensors. In practice they are combined in a backbone–neck–head design. The following chapters show where these models are used in a vehicle (Chapter 4), how they fit into complete driving systems (Chapter 5), and how they are deployed on vehicle hardware (Chapter 6).
 
 ## Further Reading
 
@@ -2447,6 +2750,7 @@ Clause references identify the relevant entry or technical discussion; they are 
 | <span id="glossary-encoder-decoder"><strong>Encoder–decoder, autoencoder and latent representation</strong></span> | An encoder maps input data to an internal representation; a decoder maps that representation to an output. An autoencoder is trained to reconstruct its input, using the intermediate representation as a compact encoding. | **No formal definitions identified** in the selected standards. The entry is an educational explanation of common architecture patterns. |
 | <span id="glossary-transformer"><strong>Transformer and tokens</strong></span> | A Transformer is a neural-network architecture built around attention mechanisms. It operates on a sequence of tokens, which can represent words, image patches or other input units depending on the application. | **No published Transformer or token definition identified** in the selected editions. A token definition is proposed in [ISO/IEC 22989:2022/FDAmd 1, 3.1.41](https://www.iso.org/standard/88145.html), which remains under approval as of 20 November 2026 and is not treated here as a published definition. |
 | <span id="glossary-attention-patterns"><strong>Positional encoding, self-attention, cross-attention and multi-head attention</strong></span> | Positional encoding adds information about sequence order or position. Self-attention relates elements within one input sequence; cross-attention relates elements from different inputs; multi-head attention computes several attention relationships in parallel. | **No formal definitions identified** for these variants in the selected published standards. The proposed [ISO/IEC 22989:2022/FDAmd 1, 3.3.18](https://www.iso.org/standard/88145.html) addresses *attention* generally but remains under approval, not a published standard definition. |
+| <span id="glossary-gnn"><strong>Graph neural network (GNN) and message passing</strong></span> | A GNN is a neural network that operates on a graph of nodes and edges. In message passing, each node combines information received from its neighbours with its own state to compute an updated feature vector. | **No formal definitions identified** in the selected standards. The description is an educational summary of a common architecture pattern. |
 | <span id="glossary-point-cloud"><strong>Point cloud, LiDAR and voxels</strong></span> | A point cloud is a set of points represented in three-dimensional space. LiDAR is a sensing technology that uses laser light to measure distances; a voxel is a volumetric cell used to discretise 3D space. | **No formal definitions identified** in the selected standards for these three terms in the context used here. The descriptions are explanatory; the selected standards do not define this architecture-specific vocabulary. |
 | <span id="glossary-bev"><strong>Bird's-eye view (BEV)</strong></span> | A top-down spatial representation around a vehicle. Information from camera, LiDAR or other sensors can be transformed into this representation and combined. | **No formal definition identified** in the selected standards. This is an explanatory term used in automotive perception literature. |
 | <span id="glossary-backbone-neck-head"><strong>Backbone, neck and head</strong></span> | Common functional stages in a perception network: the backbone extracts features, the neck combines or redistributes features, and the head produces task-specific outputs. | **No formal definitions identified** in the selected standards. These are architecture-convention terms used in computer-vision literature. |
@@ -2480,6 +2784,8 @@ The same symbol can have different meanings in different contexts. The definitio
 | <span id="notation-loss">\(\mathcal{L}\)</span> | The loss function. |
 | <span id="notation-dataset-size">\(N\)</span> | The number of examples in the dataset or objective being averaged. |
 | <span id="notation-attention">\(Q\), \(K\), \(V\), \(d_k\)</span> | Query, key and value representations, and the dimension of the key used in the attention scaling term. |
+| <span id="notation-transformer">\(d_{model}\), \(h\), \(W_E\), \(W^Q\), \(W^K\), \(W^V\), \(W^O\)</span> | Token embedding size, number of attention heads, the input-embedding projection, and the query, key, value and output projection matrices of (multi-head) attention. |
+| <span id="notation-graph">\(G\), \(V\), \(E\), \(\mathcal{N}(v)\), \(\mathbf{h}_v^{(l)}\)</span> | A graph with node set \(V\) and edge set \(E\); the neighbours of node \(v\); and the feature vector of node \(v\) after GNN layer \(l\). |
 | <span id="notation-layer-size">\(n_{in}\), \(n_{out}\)</span> | The number of inputs and the number of output neurons in a layer. |
 | <span id="notation-normalisation">\(\mu\), \(\sigma^2\), \(\epsilon\), \(\gamma\), \(\beta\)</span> | Mean, variance, a small numerical-stability constant, and learnable scale and shift parameters in the normalisation equation. The optimiser sections also use \(\beta\)-subscripts for Adam's moving averages. |
 | <span id="notation-learning-rate">\(\eta\)</span> | Learning rate, the step size used in parameter updates. |

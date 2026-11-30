@@ -145,3 +145,7 @@
 }
 .graph-cell[data-status="done"] rect { fill: #e6f4eb; stroke: #31936f; }
 .graph-cell[data-status="current"] rect { fill: #e4f0ff; stroke: #3475b9; stroke-width: 3; }
+.attn-cell rect { stroke: #aab8c8; stroke-width: 1; }
+.attn-cell text { fill: #1f2933; font-size: 14px; font-weight: 700; }
+.attn-row[data-status="selected"] rect { stroke: #3475b9; stroke-width: 3; }
+.attn-row[data-status="hidden"] { opacity: 0; }
