@@ -438,7 +438,7 @@ A network with many hidden layers is called a **deep** network, which is where t
 <label id="layer-selected-label">Click an edge to edit its weight.</label>
 <label>weight <input type="number" id="layer-weight-input" step="0.1" style="width:5rem;" disabled></label>
 </div>
-<p class="aisw-hint">Every node in one column connects to every node in the next (fully connected). Edge colour and thickness reflect each weight's value. Changing the architecture resets all weights to 1.</p>
+<p class="aisw-hint">Every node in one column connects to every node in the next (this is why is called fully connected network - FCN). Edge colour and thickness reflect each weight's value, but this is not main purpose of the example. Its intent is to illstrate how number of parameters, for an entire network, is changing based on different sizes, of input and output neurons, as well as hidden layers. Example considers each neuron uses a basic activation function, consisting of 2 parameters. Clicking a line, a neural network "edge", enables selecting and chosing different value for its weight. However setting a specific value will not impact total number of parameters</p>
 <div id="layer-stats" class="aisw-stats"></div>
 </div>
 
@@ -649,7 +649,7 @@ An **activation function** is a small mathematical function applied to the outpu
 
 > [**The vanishing-gradient problem**](#glossary-gradient). Sigmoid and tanh become almost flat for very large or very small inputs. In a flat region, the signal used to teach the network (the gradient, Section 3.3) is close to zero, so early layers of a deep network barely learn. ReLU-type functions do not flatten for positive values, which is one reason they dominate modern networks.
 
-The blue solid curve shows the activation output, $\phi(x)$, while the red dotted curve shows its derivative, $\phi'(x)$. Together, they illustrate how an activation function transforms a neuron's input and how sensitive its output is to changes in that input. Backpropagation uses gradients to determine how the model's parameters should change; the derivative of an activation function contributes to this calculation.
+The blue solid curve shows the activation output, $\phi(x)$, while the red dotted curve shows its derivative, $\phi'(x)$. The steeper the red curve is, the more derivative is sensitive to activation function. One can notice, e.g. for tanh activation function $\phi'(x)$ is steep while $\x$ is between -1 and 1. In case of sigmoid activation function, its derivative is less steeper. Backpropagation uses gradients to determine how the model's parameters should change; the derivative of an activation function contributes to this calculation.
 
 <div id="act-widget" class="aisafety-widget">
 <div class="aisw-controls">
