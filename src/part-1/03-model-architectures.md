@@ -784,17 +784,15 @@ A **convolution** slides a small window — called a [**filter**](#glossary-conv
 
 Three settings control a convolution:
 
-- [**Kernel size**](#glossary-convolution) [$k$](#notation-convolution): the size of the window. (in the interactive example below, you have more options available, depending on which image characteristic needs to be highlited e.g. horizontal, vertical edges, iage bluring or sharpening)
-- [**Stride**](#glossary-convolution) [$s$](#notation-convolution): how many pixels the window moves each time. A stride of 2 halves the width and height. In the interactive example below, the higher the stride 
-- [**Padding**](#glossary-convolution) [$p$](#notation-convolution): zeros added around the border so that edges are not lost.
+- [**Kernel size**](#glossary-convolution) [$k$](#notation-convolution): Determines the size of the filter's window. For example, a 3x3 kernel looks at a neighbourhood of 3 pixels wide and 3 pixels high to calculate each output value. A larger kernel considers a wider neighbourhood, while a smaller kernel focuses on more local details. In the interactive example below, the kernel size is fixed at 3x3 and more options are available, depending on which image characteristic needs to be highlited e.g. horizontal, vertical edges, image bluring or sharpening. 
+- [**Stride**](#glossary-convolution) [$s$](#notation-convolution): Determines how far the filter moves between two consecutive positions. With a stride of 1, the filter moves one pixel at a time, examining every possible position. With a stride of 2, it jumps two pixels at a time, skipping positions. A larger stride produces a smaller output feature map, reducing its spatial resolution and the amount of computation.
+- [**Padding**](#glossary-convolution) [$p$](#notation-convolution): determines how many rows and columns of zeros are added around the image before applying the filter. Without padding (p=0), the filter can only be placed where its entire window fits inside the original image, so border regions receive less coverage. Adding padding e.g. p=1 for a 3x3 kernel, allows the filter to process positions closer to the image boundaries and helps preserve the output's spatial dimensions.
 
 The output width (or height) for an input of size $n$ is:
 
 $$
 n_{out} = \left\lfloor \frac{n + 2p - k}{s} \right\rfloor + 1
 $$
-
-**Pooling** shrinks a feature map by keeping a summary of each small region — for example, **max pooling** keeps only the largest value in each $2\times2$ block. This reduces the amount of computation and makes the network less sensitive to tiny shifts of an object in the image.
 
 <div id="conv-widget" class="aisafety-widget">
 <div class="aisw-controls">
@@ -1017,22 +1015,20 @@ $$
 })();
 </script>
 
+**Pooling** is a separate operation commonly applied to a feature map after convolution and activation. While convolution extracts features, pooling reduces the spatial dimensions of the resulting feature map by summarising small local regions.
+For example, **max pooling** with a $2\times2$  window and a stride of 2 keeps only the largest value in each region. This reduces the width and height of the feature map by half. Average pooling, in contrast, keeps the average value of each region.
+Reducing the spatial dimensions lowers the amount of computation required by subsequent layers and can make the network less sensitive to small shifts in the position of detected features. However, pooling also discards some spatial detail.
+
 ### 3.2.6 [Normalisation layers](#glossary-normalisation)
 
 A **normalisation layer** transforms activations using statistics calculated over a selected group of values. This can make the scale of activations more predictable and help training remain stable. The important difference between common methods is **which values are grouped together when calculating the mean and variance**.
-
-For an activation matrix $X$, where rows represent examples and columns represent features, the normalised value is:
-
-$$
-\hat{x}_{i,j} = \frac{x_{i,j} - \mu_{G}}{\sqrt{\sigma_{G}^{2} + \epsilon}}, \qquad y_{i,j} = \gamma_j\,\hat{x}_{i,j} + \beta_j
-$$
 
 Here, $G$ is the group used to calculate the statistics, and $\epsilon$ is a small value added for numerical stability. The learnable scale $\gamma_j$ and shift $\beta_j$ allow the layer to adjust the normalised values. The same general equation is used by Batch Normalisation and Layer Normalisation; they differ in how $G$ is defined:
 
 - **Batch Normalisation (BatchNorm):** calculates a mean and variance for each feature using values from a batch of examples. In convolutional networks, the statistics for each channel are also calculated over its spatial positions. During inference, BatchNorm normally uses running estimates accumulated during training.
 - **Layer Normalisation (LayerNorm):** calculates a mean and variance across the features of each individual example. It does not depend on the other examples in the batch, so it uses the same per-example calculation during training and inference.
 
-#### Interactive: BatchNorm versus LayerNorm
+#### BatchNorm versus LayerNorm
 
 The matrix below represents four examples, each described by three dimensionless activation features. Select a normalisation method and watch which values are grouped to calculate the statistics. You can edit the input values to see how the two methods respond differently.
 

@@ -58,7 +58,24 @@ The selection process has four main questions:
 3. Which measures prevent AI errors or reduce the risk when AI errors occur?
 4. Do the development and target execution environments create relevant differences in behaviour?
 
-### 14.3.2 Architectural and development measures
+### 14.3.2 AI technology and AI method
+
+ISO/PAS 8800:2024, 3.1.19, defines an **AI technology** as any technology used during the lifecycle of an AI system to design, develop, train, test, validate, or implement an AI model. This is broader than the model itself: it includes both the means used to learn the model parameters and the means used to turn the resulting model into executable software.
+
+Clause 6.6 explains two related categories in the lifecycle of an ML model:
+
+| Technology category | Purpose | Examples |
+|---|---|---|
+| **Technology usewd to create a trained ML model** | Learn and select the model parameters from data | ML frameworks such as PyTorch or TensorFlow; training pipelines; optimisers; data-preparation tools; experiment tracking; hyperparameter optimisation |
+| **Technology used to create an executable ML model** | Transform the trained model into an implementation that can run in the target execution environment | Model conversion, code generation or compilation; operator libraries and runtimes; quantisation; hardware accelerators and their toolchains; generated or manually implemented inference software |
+
+The two categories can produce different observable behaviour. Training a model in one framework and precision does not by itself establish that its converted, compiled, quantised, or accelerated executable behaves identically. The selection and verification argument therefore needs to cover the complete path from training to deployed execution.
+
+ISO/PAS 8800:2024, 3.1.6, defines an **AI method** as a *type of AI model*. Deep neural networks are examples of AI methods, as are k-nearest-neighbour and support-vector-machine models. A method is therefore a different concept from an AI technology: a DNN is a method, while the framework, training optimiser, model compiler, and target runtime are technologies used to create and execute it.
+
+[Chapter 3, *AI Model Architectures and Technologies*](https://bogdangradinaru.github.io/ai-safety/src/part-1/03-model-architectures.html), explains relevant AI methods and architectures, including MLPs, CNNs, RNNs, transformers, point-cloud networks, and bird's-eye-view networks. It also discusses their training, generalisation, benefits, and limitations. The Clause 10 selection should use those architectural characteristics as inputs to the safety rationale rather than treating all AI methods as interchangeable.
+
+### 14.3.3 Architectural and development measures
 
 | Measure type | Main role | Pedestrian-detector examples |
 |---|---|---|
@@ -68,9 +85,45 @@ The selection process has four main questions:
 
 > **Important:** These measures are not interchangeable. A measure that improves average model performance may reduce an AI error, while an architectural monitor may limit the consequence of that error. Both can be needed.
 
-### 14.3.3 Justifying the selection
+### 14.3.4 Properties addressed by the selection
 
-The justification connects each choice to the property or risk it is expected to control. Clause 10 gives examples across safety-related AI properties such as robustness, generalisation, reliability, resilience, controllability, explainability, predictability, alignment, bias, and fairness.
+The selection justification connects each method, technology, and measure to the AI property or risk it is expected to control. The properties addressed by the examples in Clause 10, Tables 10-1 to 10-9, are:
+
+| AI property | Safety-related question | Possible selection or evidence |
+|---|---|---|
+| **AI robustness** | Does performance remain acceptable for reasonably expected, semantically insignificant input changes? | Perturbation-representative training and testing, adversarial analysis, input-quality checks, robustness metrics |
+| **AI generalisation** | Does the model perform acceptably on unseen inputs that are within the intended input and operational spaces? | Controlled train/validation/test separation, coverage analysis, augmentation, representative independent evaluation |
+| **AI reliability** | Does the AI element perform its task without AI errors under stated conditions and for a specified period? | Component-level requirements, failure-rate or error-rate evidence, endurance testing, monitoring, implementation integrity |
+| **AI resilience** | Can the AI element recover and continue its task after an AI error? | Error detection, recovery or reset, graceful degradation, fallbacks, safe-state transitions, post-error regression tests |
+| **AI controllability** | Can an external agent limit, override, substitute, or suppress the AI output to prevent harm? | Independent plausibility limits, output limiting, human or system override, functional supervision, a deterministic safety cage |
+| **AI explainability** | Can relevant factors influencing an output be expressed in a form that humans can assess? | Feature attribution, interpretable intermediate or post-processing results, representative explanation reviews, traceable analysis |
+| **AI predictability** | Can predictions be trusted because accuracy claims are supported by statistical evidence and known uncertainty? | Calibrated confidence, uncertainty thresholds, rejection or abstention, confidence–correctness analysis, evidence over relevant conditions |
+| **AI alignment** | Is behaviour consistent with the intended safety goals, operational rules, and human or system expectations? | Explicit requirement and scenario traceability, reward or loss design review, post-processing constraints, observed-behaviour validation |
+| **Bias and fairness** | Are there undesired, systematic differences in predictions across safety-relevant input classes or conditions? | Slice- and condition-level analysis, balanced or targeted data collection, mitigation, per-group or per-condition acceptance criteria |
+
+Not every property requires the same depth for every function, but the project must identify which properties are relevant and justify the treatment of each one. The properties also interact: a highly accurate DNN can still be insufficient if poor predictability prevents a safe response to uncertain inputs, if bias affects one safety-relevant group, or if low resilience turns an error into persistent unsafe behaviour.
+
+### 14.3.5 Justifying the selection and alternatives
+
+Clause 10 selection is an assurance argument, not a catalogue of preferred technologies. The technologies and AI methods selected for implementation shall be justified **after analysing the benefits and limitations of credible alternatives**. The analysis should compare at least:
+
+- Ability to satisfy the intended functionality and allocated safety requirements.
+- Performance within the intended input and operational spaces.
+- Robustness, generalisation, reliability, predictability, explainability, and other relevant AI properties.
+- Data and annotation dependence.
+- Architecture and behaviour complexity.
+- Availability and credibility of verification and validation evidence.
+- Target-hardware, numerical-precision, timing, memory, toolchain, and integration constraints.
+- Failure modes and the architectural or development measures available to control them.
+- Residual limitations and the evidence burden transferred to Clauses 11–13.
+
+For example, selecting a DNN for a potentially safety-related camera function may be justified by its ability to learn the complex visual representations needed for pedestrians, objects, weather, and occlusion patterns from high-dimensional image data. Credible alternatives—such as rule-based computer vision, a simpler model, or a different sensor modality—may be easier to analyse but may not meet detection and generalisation requirements over the intended input space.
+
+That benefit does not remove the DNN's challenges. Demonstrating that a DNN consistently satisfies safety requirements can be difficult because its behaviour is learned, high-dimensional, data-dependent, and not completely represented by source-code review or a finite test set. A defensible argument can therefore select DNNs **only in combination with measures that bound the consequence of their uncertainty and errors**: diverse sensing or models, independent plausibility checks, uncertainty and out-of-distribution monitoring, reject behaviour, a conventional safety monitor, and a safe degraded or fallback response.
+
+The resulting rationale must explain why the combination is preferable to the alternatives even after accounting for the DNN's limitations and the additional evidence needed to establish the effectiveness and independence of the redundancy and monitoring measures:
+
+> **Possible argument structure:** The DNN provides the required perception capability under conditions that simpler analysed alternatives do not cover adequately. Requirements are not allocated to the DNN alone as a claim of infallible behaviour. The combined architecture detects or constrains DNN uncertainty and plausibility violations, limits the use of untrusted outputs, and provides degraded behaviour when evidence is insufficient. The residual AI risk is accepted only if Clause 11 data evidence and Clause 12 component, integration, and system validation demonstrate that the complete argument is satisfied.
 
 A basic selection rationale can be recorded as follows:
 
@@ -84,23 +137,23 @@ A basic selection rationale can be recorded as follows:
 
 The effectiveness of the combination must be argued; simply listing measures does not demonstrate that the remaining risk is acceptable.
 
-### 14.3.4 Design and refine iteratively
+### 14.3.6 Design and refine iteratively
 
 A candidate architecture and development process are trained with the training dataset and evaluated with the validation dataset. If no candidate can meet its allocated requirements, the design or requirements must be reconsidered with the relevant stakeholders. If several candidates are feasible, their performance, cost, complexity, evidence burden, and limitations can be compared.
 
 The selection must also consider differences between the development environment and the vehicle execution environment. For example, a model trained with one camera configuration, numerical precision, compiler, or preprocessing pipeline may behave differently after deployment. Relevant differences should be identified and controlled through development or architecture.
 
-### 14.3.5 Worked selection example
+### 14.3.7 Worked selection example
 
 For the pedestrian detector, one possible selection is:
 
-- A CNN for image feature extraction and detection.
-- A diverse second perception channel or conservative conventional check.
-- Uncertainty estimation and an out-of-distribution monitor.
+- A CNN, selected after comparison with simpler vision models and rule-based approaches because it provides the required image feature extraction and detection performance over the intended input space.
+- A diverse second perception channel or conservative conventional check, with a justified independence argument.
+- Calibrated uncertainty estimation and an out-of-distribution monitor, with defined thresholds and evidence for predictability.
 - A defined degraded response when reliable detection cannot be supported.
 - Data augmentation, regularisation, and hyperparameter tuning during training.
 
-This is only a candidate. Clauses 11 and 12 must then establish whether the data and evidence support it, while Clause 13 investigates any resulting AI errors.
+This is only a candidate. The rationale records the rejected or limited alternatives and explains why the combined CNN architecture has an acceptable benefit/limitation balance for the allocated requirements. Clauses 11 and 12 must then establish whether the data and evidence support it, while Clause 13 investigates any resulting AI errors.
 
 ## 14.4 Clause 11: Data-Related Considerations
 
