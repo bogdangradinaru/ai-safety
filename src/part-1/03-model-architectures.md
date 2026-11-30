@@ -3,9 +3,9 @@
 
 ## 3.1 Introduction
 
-In Chapter 2 we saw *how* a model can be taught: with labels, without labels, through rewards, or by imitating an expert. In this chapter we look at *what* is being taught — the model itself.
+In Chapter 2 we saw *how* a model can be taught: with labels, without labels, through rewards, or by expert imitation. In this chapter we look at the anatomy of a neural network and answer the *what* (as model structural parts) question.
 
-A [**neural network**](#glossary-neural-network) is a parameterised (a term used frequently throughout this book) computational model consisting of interconnected processing operations, typically organised into [layers](#glossary-layer). Each layer transforms its input using mathematical operations such as weighted linear or convolutional transformations and activation functions; some architectures also use attention mechanisms, introduced later in this chapter. The model's parameters, primarily weights and biases, are learnable: their values are adjusted during training to minimise a specified loss function. Once trained, the network maps input data to outputs. In autonomous driving, these outputs can support tasks such as object classification and detection (including bounding boxes), semantic segmentation (pixel-level classification), and trajectory prediction.
+A [**neural network**](#glossary-neural-network) is a parameterised (a term used frequently throughout this book) computational model consisting of interconnected processing operations, typically organised into [layers](#glossary-layer). Each layer transforms its input using mathematical operations such as weighted linear or convolutional transformations and activation functions; some architectures also use attention mechanisms, introduced later in this chapter. The model's parameters, primarily weights and biases, are learnable: their values are adjusted during training to minimise a specified loss function. Once trained, the network maps input data to outputs. These outputs can support tasks such as object classification and detection (including bounding boxes), semantic segmentation (pixel-level classification), and trajectory prediction.
 
 Neural networks are the central computational model underlying deep learning. Deep learning uses neural networks with multiple layers to learn increasingly complex representations from data. The architectures, training methods, and deployment considerations discussed throughout this book build on, extend, or apply these models.
 
@@ -254,6 +254,7 @@ Section 3.2.4 explains these activation functions in more detail.
 <li>Each point in the plot represents one possible combination of inputs <i>x</i><sub>1</sub> and <i>x</i><sub>2</sub>.</li>
 <li><strong>Blue</strong> indicates a lower neuron output, <strong>white</strong> an intermediate output, and <strong>red</strong> a higher output. The colours cover a continuous range scaled to the selected activation function; they do not represent probabilities or proportions of the input data.</li>
 <li>The <strong>dark line</strong> is the zero pre-activation contour, where <i>z</i> = <i>w</i><sub>1</sub><i>x</i><sub>1</sub> + <i>w</i><sub>2</sub><i>x</i><sub>2</sub> + <i>b</i> = 0.</li>
+<li>You will notice while all 3 parameters, weights <i>w1</i> and <i>w2</i>, and bias <i>b</i>, are close to 0, activation is very low, meaning background will become white. Having constant <i>w1</i> and <i>w2</i>, and sliding only the bias <i>b</i> will make the dark line (zero pre-activation contour) to move towards more red (high activation) or blue (low activation) background. </li>
 </ul>
 <p><strong>Activation function:</strong> Selecting a different function changes how the weighted sum is transformed into the neuron output. Observe the resulting changes in output values and colour distribution. The zero pre-activation contour remains unchanged because it is determined by the weights and bias, not by the activation function.</p>
 </div>
@@ -649,14 +650,14 @@ An **activation function** is a small mathematical function applied to the outpu
 
 > [**The vanishing-gradient problem**](#glossary-gradient). Sigmoid and tanh become almost flat for very large or very small inputs. In a flat region, the signal used to teach the network (the gradient, Section 3.3) is close to zero, so early layers of a deep network barely learn. ReLU-type functions do not flatten for positive values, which is one reason they dominate modern networks.
 
-The blue solid curve shows the activation output, $\phi(x)$, while the red dotted curve shows its derivative, $\phi'(x)$. The steeper the red curve is, the more derivative is sensitive to activation function. One can notice, e.g. for tanh activation function $\phi'(x)$ is steep while $\x$ is between -1 and 1. In case of sigmoid activation function, its derivative is less steeper. Backpropagation uses gradients to determine how the model's parameters should change; the derivative of an activation function contributes to this calculation.
+The blue solid curve shows the activation output, $\phi(x)$, while the red dotted curve shows its derivative, $\phi'(x)$. The steeper the red curve is, the more derivative is sensitive to activation function. One can notice, e.g. for tanh activation function $\phi'(x)$ is steep while $x$ is between -1 and 1. In case of sigmoid activation function, its derivative is less steeper. Backpropagation uses gradients to determine how the model's parameters should change; the derivative of an activation function contributes to this calculation.
 
 <div id="act-widget" class="aisafety-widget">
 <div class="aisw-controls">
 <label>function <select id="act-fn"><option value="relu">ReLU</option><option value="lrelu">Leaky ReLU</option><option value="sigmoid" selected>Sigmoid</option><option value="tanh">Tanh</option><option value="gelu">GELU</option></select></label>
 </div>
 <canvas id="act-canvas" width="560" height="340"></canvas>
-<p class="aisw-hint">Drag along the plot to probe a point x and read φ(x) (solid) and the numerically estimated slope φ'(x) (dashed). Watch the dashed line flatten near the tails for Sigmoid/Tanh but not for ReLU.</p>
+<p class="aisw-hint">Drag along the plot to probe a point x and read φ(x) (solid) and the numerically estimated slope φ'(x) (dashed). Watch the dashed line flatten near the tails for Sigmoid/Tanh but not for ReLU (this is because ReLU, along with all of its derivatives, leaky ReLU or GELU, are constant of linear functions)</p>
 <div id="act-stats" class="aisw-stats"></div>
 </div>
 
@@ -783,8 +784,8 @@ A **convolution** slides a small window — called a [**filter**](#glossary-conv
 
 Three settings control a convolution:
 
-- [**Kernel size**](#glossary-convolution) [$k$](#notation-convolution): the size of the window.
-- [**Stride**](#glossary-convolution) [$s$](#notation-convolution): how many pixels the window moves each time. A stride of 2 halves the width and height.
+- [**Kernel size**](#glossary-convolution) [$k$](#notation-convolution): the size of the window. (in the interactive example below, you have more options available, depending on which image characteristic needs to be highlited e.g. horizontal, vertical edges, iage bluring or sharpening)
+- [**Stride**](#glossary-convolution) [$s$](#notation-convolution): how many pixels the window moves each time. A stride of 2 halves the width and height. In the interactive example below, the higher the stride 
 - [**Padding**](#glossary-convolution) [$p$](#notation-convolution): zeros added around the border so that edges are not lost.
 
 The output width (or height) for an input of size $n$ is:
@@ -809,7 +810,7 @@ $$
 <canvas id="conv-input-canvas" width="280" height="280" style="max-width:280px;"></canvas>
 <canvas id="conv-output-canvas" width="200" height="200" style="max-width:200px;"></canvas>
 </div>
-<p class="aisw-hint">Click a cell in the input grid to cycle its intensity (0-3). Edit the kernel numbers directly, then use Step/Auto-run to slide the kernel across the input and build the output feature map.</p>
+<p class="aisw-hint">Click a cell in the input grid to cycle its intensity (0 - white, 1-click - light gray, 2-clicks - dark gray, 3-clicks - black. Edit the kernel numbers directly, then use Step/Auto-run to slide the kernel across the input and build the output feature map.</p>
 <div id="conv-stats" class="aisw-stats"></div>
 </div>
 
@@ -1018,17 +1019,224 @@ $$
 
 ### 3.2.6 [Normalisation layers](#glossary-normalisation)
 
-As numbers pass through many layers they can become very large or very small, which makes learning slow and unstable. A **normalisation layer** rescales the numbers to a standard range:
+A **normalisation layer** transforms activations using statistics calculated over a selected group of values. This can make the scale of activations more predictable and help training remain stable. The important difference between common methods is **which values are grouped together when calculating the mean and variance**.
+
+For an activation matrix $X$, where rows represent examples and columns represent features, the normalised value is:
 
 $$
-\hat{x} = \frac{x - \mu}{\sqrt{\sigma^{2} + \epsilon}}, \qquad y = \gamma\,\hat{x} + \beta
+\hat{x}_{i,j} = \frac{x_{i,j} - \mu_{G}}{\sqrt{\sigma_{G}^{2} + \epsilon}}, \qquad y_{i,j} = \gamma_j\,\hat{x}_{i,j} + \beta_j
 $$
 
-where [$\mu$](#notation-normalisation) and [$\sigma^2$](#notation-normalisation) are the mean and variance of the values, and [$\gamma$](#notation-normalisation) and [$\beta$](#notation-normalisation) are two learnable parameters that let the network undo the rescaling if that turns out to be better.
+Here, $G$ is the group used to calculate the statistics, and $\epsilon$ is a small value added for numerical stability. The learnable scale $\gamma_j$ and shift $\beta_j$ allow the layer to adjust the normalised values. The same general equation is used by Batch Normalisation and Layer Normalisation; they differ in how $G$ is defined:
 
-- [**Batch Normalisation (BatchNorm)**](#glossary-normalisation) computes the mean and variance across a batch of examples. Typical in CNNs.
-- [**Layer Normalisation (LayerNorm)**](#glossary-normalisation) computes them across the features of a single example. Typical in transformers and recurrent networks.
+- **Batch Normalisation (BatchNorm):** calculates a mean and variance for each feature using values from a batch of examples. In convolutional networks, the statistics for each channel are also calculated over its spatial positions. During inference, BatchNorm normally uses running estimates accumulated during training.
+- **Layer Normalisation (LayerNorm):** calculates a mean and variance across the features of each individual example. It does not depend on the other examples in the batch, so it uses the same per-example calculation during training and inference.
 
+#### Interactive: BatchNorm versus LayerNorm
+
+The matrix below represents four examples, each described by three dimensionless activation features. Select a normalisation method and watch which values are grouped to calculate the statistics. You can edit the input values to see how the two methods respond differently.
+
+```{=html}
+<div id="norm-widget" class="aisafety-widget">
+  <div class="aisw-controls">
+    <label>Normalisation
+      <select id="norm-method">
+        <option value="batch">Batch Normalisation</option>
+        <option value="layer">Layer Normalisation</option>
+      </select>
+    </label>
+    <button type="button" id="norm-reset">Reset values</button>
+  </div>
+
+  <div style="display:flex;gap:1.25rem;flex-wrap:wrap;align-items:flex-start;">
+    <div style="flex:1 1 270px;min-width:250px;">
+      <strong>Input activations, X</strong>
+      <p class="aisw-hint">Edit any value. Rows are examples; columns are features.</p>
+      <div id="norm-input-matrix"></div>
+    </div>
+    <div style="flex:1 1 270px;min-width:250px;">
+      <strong>Normalised output, x̂</strong>
+      <p class="aisw-hint">The display shows the normalised values before the learnable scale and shift.</p>
+      <div id="norm-output-matrix"></div>
+    </div>
+  </div>
+
+  <div id="norm-axis-explanation" class="aisw-hint" aria-live="polite"></div>
+  <div id="norm-statistics" class="aisw-stats" aria-live="polite"></div>
+  <p class="aisw-hint">This is a training-time illustration using the population variance of the displayed values and ε = 0.00001. For clarity, γ = 1 and β = 0 are assumed, so the output shown is x̂. A real layer learns scale and shift parameters (usually one pair per feature). The BatchNorm view illustrates batch statistics; at inference, BatchNorm uses its stored running estimates instead.</p>
+</div>
+
+<script>
+(function () {
+  const root = document.getElementById("norm-widget");
+  if (!root || root.dataset.initialised === "true") return;
+  root.dataset.initialised = "true";
+
+  const methodSelect = root.querySelector("#norm-method");
+  const resetButton = root.querySelector("#norm-reset");
+  const inputEl = root.querySelector("#norm-input-matrix");
+  const outputEl = root.querySelector("#norm-output-matrix");
+  const explanationEl = root.querySelector("#norm-axis-explanation");
+  const statisticsEl = root.querySelector("#norm-statistics");
+
+  const initialValues = [
+    [1, 2, 4],
+    [2, 4, 3],
+    [3, 6, 8],
+    [4, 8, 5]
+  ];
+  const featureNames = ["Feature 1", "Feature 2", "Feature 3"];
+  const exampleNames = ["Example 1", "Example 2", "Example 3", "Example 4"];
+  const epsilon = 1e-5;
+  let values = initialValues.map(row => row.slice());
+
+  function fmt(value) {
+    if (!Number.isFinite(value)) return "—";
+    return Math.abs(value) < 0.0005 ? "0.000" : value.toFixed(3);
+  }
+
+  function makeMatrixTable(matrix, editable) {
+    const table = document.createElement("table");
+    table.style.width = "100%";
+    table.style.borderCollapse = "collapse";
+    table.style.textAlign = "center";
+
+    const thead = document.createElement("thead");
+    const headerRow = document.createElement("tr");
+    const blank = document.createElement("th");
+    blank.textContent = "";
+    headerRow.appendChild(blank);
+    featureNames.forEach(name => {
+      const th = document.createElement("th");
+      th.textContent = name;
+      th.style.padding = "0.35rem";
+      th.style.fontSize = "0.85em";
+      headerRow.appendChild(th);
+    });
+    thead.appendChild(headerRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    matrix.forEach((row, i) => {
+      const tr = document.createElement("tr");
+      const label = document.createElement("th");
+      label.textContent = exampleNames[i];
+      label.style.padding = "0.35rem";
+      label.style.textAlign = "left";
+      label.style.fontSize = "0.85em";
+      tr.appendChild(label);
+
+      row.forEach((value, j) => {
+        const td = document.createElement("td");
+        td.style.padding = "0.2rem";
+        if (editable) {
+          // Tint the statistics groups: columns for BatchNorm, rows for LayerNorm.
+          const isBatch = methodSelect.value === "batch";
+          td.style.backgroundColor = isBatch
+            ? (j % 2 === 0 ? "rgba(59,130,246,0.08)" : "rgba(59,130,246,0.14)")
+            : (i % 2 === 0 ? "rgba(16,185,129,0.08)" : "rgba(16,185,129,0.14)");
+          const input = document.createElement("input");
+          input.type = "number";
+          input.step = "0.1";
+          input.value = value;
+          input.setAttribute("aria-label", exampleNames[i] + ", " + featureNames[j]);
+          input.style.width = "4.3rem";
+          input.style.maxWidth = "100%";
+          input.style.textAlign = "center";
+          input.addEventListener("change", () => {
+            const parsed = Number(input.value);
+            if (input.value.trim() !== "" && Number.isFinite(parsed)) {
+              values[i][j] = parsed;
+              render();
+            }
+          });
+          td.appendChild(input);
+        } else {
+          td.textContent = fmt(value);
+          td.style.fontVariantNumeric = "tabular-nums";
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    return table;
+  }
+
+  function calculate() {
+    const rows = values.length;
+    const cols = values[0].length;
+    const output = values.map(row => row.map(() => 0));
+    const groups = [];
+
+    if (methodSelect.value === "batch") {
+      // BatchNorm: one group per feature (column), across examples.
+      for (let j = 0; j < cols; j++) {
+        const group = values.map(row => row[j]);
+        const mean = group.reduce((sum, v) => sum + v, 0) / group.length;
+        const variance = group.reduce((sum, v) => sum + (v - mean) ** 2, 0) / group.length;
+        groups.push({ label: featureNames[j], mean, variance, count: group.length });
+        for (let i = 0; i < rows; i++) {
+          output[i][j] = (values[i][j] - mean) / Math.sqrt(variance + epsilon);
+        }
+      }
+    } else {
+      // LayerNorm: one group per example (row), across its features.
+      for (let i = 0; i < rows; i++) {
+        const group = values[i];
+        const mean = group.reduce((sum, v) => sum + v, 0) / group.length;
+        const variance = group.reduce((sum, v) => sum + (v - mean) ** 2, 0) / group.length;
+        groups.push({ label: exampleNames[i], mean, variance, count: group.length });
+        for (let j = 0; j < cols; j++) {
+          output[i][j] = (values[i][j] - mean) / Math.sqrt(variance + epsilon);
+        }
+      }
+    }
+    return { output, groups };
+  }
+
+  function render() {
+    const isBatch = methodSelect.value === "batch";
+    const { output, groups } = calculate();
+    inputEl.replaceChildren(makeMatrixTable(values, true));
+    outputEl.replaceChildren(makeMatrixTable(output, false));
+
+    if (isBatch) {
+      explanationEl.innerHTML = "<strong>BatchNorm:</strong> statistics are calculated vertically, one group per feature. Each feature column is centred and scaled using values from all four examples in this batch. The blue-tinted columns in the input matrix show the groups.";
+    } else {
+      explanationEl.innerHTML = "<strong>LayerNorm:</strong> statistics are calculated horizontally, one group per example. Each row is centred and scaled using that example's three features. The green-tinted rows in the input matrix show the groups.";
+    }
+
+    const statsTable = document.createElement("table");
+    statsTable.style.width = "100%";
+    statsTable.style.borderCollapse = "collapse";
+    statsTable.innerHTML = "<thead><tr><th style='text-align:left;padding:0.3rem'>Statistics group</th><th style='padding:0.3rem'>Mean (μ)</th><th style='padding:0.3rem'>Variance (σ²)</th><th style='padding:0.3rem'>Values</th></tr></thead>";
+    const tbody = document.createElement("tbody");
+    groups.forEach(group => {
+      const tr = document.createElement("tr");
+      [group.label, fmt(group.mean), fmt(group.variance), String(group.count)].forEach((value, index) => {
+        const td = document.createElement("td");
+        td.textContent = value;
+        td.style.padding = "0.3rem";
+        td.style.textAlign = index === 0 ? "left" : "center";
+        td.style.fontVariantNumeric = "tabular-nums";
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+    statsTable.appendChild(tbody);
+    statisticsEl.replaceChildren(statsTable);
+  }
+
+  resetButton.addEventListener("click", () => {
+    values = initialValues.map(row => row.slice());
+    render();
+  });
+  methodSelect.addEventListener("change", render);
+  render();
+})();
+</script>
+```
 ### 3.2.7 [Weight initialisation](#glossary-weight-initialisation)
 
 Before training, the weights need starting values. If they are all zero, every neuron learns the same thing; if they are too large or too small, learning can stall. Standard recipes choose small random values whose size depends on the layer width:
