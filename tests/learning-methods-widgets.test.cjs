@@ -8,7 +8,7 @@ const script = fs.readFileSync(path.join(__dirname, "../src/part-1/learning-meth
 
 function setup() {
   const defaults = {
-    "supervised-threshold": "0.5", "supervised-labels": "clean", "supervised-point-class": "0",
+    "supervised-threshold": "0", "supervised-labels": "clean", "supervised-point-class": "0",
     "self-task": "mask", "self-strength": "0.4",
     "cluster-count": "3", "cluster-point-color": "0",
     "pseudo-threshold": "0.65", "pseudo-seeds": "clean",
@@ -41,23 +41,37 @@ function setup() {
       return elements.get(id);
     }
   };
-  vm.runInNewContext(script, { document, Math, Number, Infinity, NaN });
+  const timers = [];
+  const setInterval = (fn) => timers.push(fn) && timers.length;
+  const clearInterval = () => timers.length = 0;
+  vm.runInNewContext(script, { document, Math, Number, Infinity, NaN, setInterval, clearInterval });
   const get = (id) => document.getElementById(id);
   const trigger = (id, type, value, event) => {
     const element = get(id);
     if (value !== undefined) element.value = value;
     element.listeners[type](event);
   };
-  return { get, trigger };
+  return { get, trigger, tick: () => timers.forEach((fn) => fn()) };
 }
 
-test("supervised example separates label quality from true performance", () => {
-  const { get, trigger } = setup();
-  assert.match(get("supervised-stats").textContent, /Accuracy against true labels = 100%.*Incorrect training labels = 0\/10/);
-  trigger("supervised-threshold", "input", "0.65");
-  assert.match(get("supervised-stats").textContent, /Accuracy against true labels = 80%/);
+test("supervised example learns w and b by gradient descent and improves accuracy", () => {
+  const { get, trigger, tick } = setup();
+  assert.match(get("supervised-stats").textContent, /Epoch = 0 \| w = 1\.00 \| b = 0\.00.*Accuracy against true labels = 50%.*Incorrect training labels = 0\/10/);
+  trigger("supervised-step", "click");
+  assert.match(get("supervised-stats").textContent, /Epoch = 1 /);
+  trigger("supervised-train", "click");
+  assert.equal(get("supervised-train").textContent, "Pause");
+  for (let i = 0; i < 200; i++) tick();
+  const stats = get("supervised-stats").textContent;
+  assert.match(stats, /Epoch = 600 /);
+  assert.match(stats, /Accuracy against true labels = 100%/);
+  assert.match(stats, /Threshold \(-b\/w\) = 0\.4\d/);
+  assert.equal(get("supervised-train").textContent, "Training finished");
   trigger("supervised-labels", "change", "three-flipped");
   assert.match(get("supervised-stats").textContent, /Incorrect training labels = 3\/10/);
+  trigger("supervised-reset", "click");
+  assert.match(get("supervised-stats").textContent, /Epoch = 0 /);
+  assert.equal(get("supervised-train").textContent, "Train");
 
   trigger("supervised-canvas", "click", undefined, { clientX: 310, clientY: 80 });
   assert.match(get("supervised-stats").textContent, /Points = 11/);

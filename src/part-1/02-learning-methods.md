@@ -41,13 +41,15 @@ Each training example contains:
 ```{=html}
 <div id="supervised-widget" class="aisafety-widget">
 <div class="aisw-controls">
-<label>Width threshold <input type="range" id="supervised-threshold" min="0.1" max="0.9" step="0.01" value="0.5"> <span id="supervised-threshold-value"></span></label>
+<label>Width threshold (−b/w) <input type="range" id="supervised-threshold" min="0" max="1" step="0.01" value="0"> <span id="supervised-threshold-value"></span></label>
 <label>Training labels <select id="supervised-labels"><option value="clean">Clean</option><option value="one-flipped">One wrong label</option><option value="three-flipped">Three wrong labels</option></select></label>
 <label>Point class <select id="supervised-point-class"><option value="0">Blue</option><option value="1">Orange</option></select></label>
+<button type="button" id="supervised-train">Train</button>
+<button type="button" id="supervised-step">Step</button>
 <button type="button" id="supervised-reset">Reset</button>
 </div>
 <canvas id="supervised-canvas" width="620" height="300" role="img" aria-label="Editable labelled examples and a movable classification threshold"></canvas>
-<p class="aisw-hint">Choose Blue or Orange, then click empty space to add a point. Click a point to select it and use the class control to relabel it; double-click a point to remove it. Red rings mark incorrect training labels. Accuracy is calculated against the point's true label.</p>
+<p class="aisw-hint">Press Train to watch gradient descent learn the weight <em>w</em> and bias <em>b</em> of a one-feature logistic classifier from the training labels; the width threshold −b/w moves as they change. Step runs a single update, and dragging the slider sets the boundary by hand. Try training with wrong labels: the model fits what it is told, not the truth. Choose Blue or Orange, then click empty space to add a point. Click a point to select it and use the class control to relabel it; double-click a point to remove it. Red rings mark incorrect training labels. Accuracy is calculated against the point's true label.</p>
 <div id="supervised-stats" class="aisw-stats" aria-live="polite"></div>
 </div>
 ```
@@ -57,6 +59,7 @@ Each training example contains:
 Labels do not necessarily have to be created manually.
 
 Automated labelling techniques can generate labels using:
+
 - Sensor fusion (e.g. LiDAR and camera data).
 - Pre-trained AI models.
 - Rule-based algorithms.
@@ -338,7 +341,7 @@ In this exercise, we will train a YOLO object detection model using annotated im
 
 The glossary definitions below are **paraphrases**, not verbatim quotations. The source column distinguishes three cases:
 
-- **Standard definition (paraphrased):** the cited clause contains a definition of the term or a directly equivalent term.
+- **Standard definition:** the cited clause contains a definition of the term or a directly equivalent term.
 - **Standard context only:** the standard discusses or gives an example of the concept, but does not define the glossary term itself.
 - **No formal definition identified:** the selected standards do not define the glossary term. The short explanatory description is retained for teaching purposes and must not be presented as an ISO/IEC definition.
 
@@ -346,7 +349,7 @@ Clause references identify the relevant entry or technical discussion; they are 
 
 ### Learning paradigms
 
-| Term | Definition (paraphrased) | Standard source / status |
+| Term | Definition | Standard source / status |
 |---|---|---|
 | <span id="glossary-supervised-learning"><strong>Supervised machine learning</strong></span> | A learning approach that uses labelled data during training. The model learns a mapping from inputs to target values or classes by comparing its predictions with the supplied labels. | **Standard definition:** [ISO/IEC 22989:2022, 3.3.12](https://www.iso.org/standard/74296.html). |
 | <span id="glossary-self-supervised-learning"><strong>Self-supervised learning</strong></span> | A learning approach that derives its training signal from the structure or content of the input data itself, rather than relying on manually provided labels for the pretraining task. | **Standard context only:** [ISO/IEC 23053:2022, 7.5](https://www.iso.org/standard/74438.html) describes self-supervised machine learning, but the term is not separately defined in Clause 3 of the selected published editions. |
@@ -358,7 +361,7 @@ Clause references identify the relevant entry or technical discussion; they are 
 
 ### Data, labels and self-supervision
 
-| Term | Definition (paraphrased) | Standard source / status |
+| Term | Definition | Standard source / status |
 |---|---|---|
 | <span id="glossary-data-annotation"><strong>Data annotation</strong></span> | The process of attaching descriptive information to data without changing the data itself. The information can include labels, metadata or other annotations. | **Standard definition:** [ISO/IEC 22989:2022, 3.2.1](https://www.iso.org/standard/74296.html). |
 | <span id="glossary-label"><strong>Label</strong></span> | The target variable assigned to a data sample, such as the class of an object or the bounding box associated with a pedestrian in an image. | **Standard definition:** [ISO/IEC 22989:2022, 3.2.10](https://www.iso.org/standard/74296.html). |
@@ -374,7 +377,7 @@ Clause references identify the relevant entry or technical discussion; they are 
 
 ### Unsupervised learning methods
 
-| Term | Definition (paraphrased) | Standard source / status |
+| Term | Definition | Standard source / status |
 |---|---|---|
 | <span id="glossary-cluster"><strong>Cluster and clustering</strong></span> | A cluster is a group of data elements that share common attributes. Clustering is the task of grouping data elements according to similarities or distances between them, without relying on supplied class labels. | **Standard definition for cluster:** [ISO/IEC 23053:2022, 3.3.2](https://www.iso.org/standard/74438.html). **Standard context only for clustering:** ISO/IEC 23053:2022, 6.2.4 discusses clustering as a machine-learning task. |
 | <span id="glossary-kmeans"><strong>K-means clustering</strong></span> | An iterative clustering algorithm that assigns samples to a chosen number of clusters and updates each cluster centre based on the samples assigned to it. | **Standard context only:** [ISO/IEC 23053:2022, 6.2.4](https://www.iso.org/standard/74438.html) discusses clustering; no formal definition of K-means was identified in the selected standards. |
@@ -383,7 +386,7 @@ Clause references identify the relevant entry or technical discussion; they are 
 
 ### Reinforcement learning
 
-| Term | Definition (paraphrased) | Standard source / status |
+| Term | Definition | Standard source / status |
 |---|---|---|
 | <span id="glossary-mdp"><strong>Markov decision process (MDP)</strong></span> | A mathematical framework for sequential decision-making. It represents the decision problem using states, actions, transition probabilities, rewards and a discount factor. | **Standard context only:** [ISO/IEC 23053:2022, 4 and 7.6](https://www.iso.org/standard/74438.html) includes MDP in its abbreviated terms and discusses reinforcement learning; no separate Clause 3 definition was identified. |
 | <span id="glossary-agent-environment"><strong>Agent and environment</strong></span> | The agent is the learning system that selects actions. The environment is the system or context with which the agent interacts and from which it receives observations and rewards. | **Standard definition for AI agent:** [ISO/IEC 22989:2022, 3.1.1](https://www.iso.org/standard/74296.html). **Standard context only for environment:** ISO/IEC 22989:2022, 3.3.9 describes interaction with an environment as part of reinforcement learning. |
@@ -394,7 +397,7 @@ Clause references identify the relevant entry or technical discussion; they are 
 
 ### Imitation learning and distribution shift
 
-| Term | Definition (paraphrased) | Standard source / status |
+| Term | Definition | Standard source / status |
 |---|---|---|
 | <span id="glossary-behaviour-cloning"><strong>Behaviour cloning and expert demonstrations</strong></span> | Behaviour cloning treats imitation learning as a supervised-learning problem: a model is trained to map expert-observed states to the actions demonstrated by the expert. | **No formal definition identified** in the selected standards for behaviour cloning or expert demonstrations. |
 | <span id="glossary-state-action-pair"><strong>State–action pair</strong></span> | A training example containing an observed state and the action selected by an expert or policy for that state. | **No formal definition identified** in the selected standards. This is the data representation used in the imitation-learning formulation in Section 2.7. |
@@ -405,7 +408,7 @@ Clause references identify the relevant entry or technical discussion; they are 
 
 ### Transfer learning and domain adaptation
 
-| Term | Definition (paraphrased) | Standard source / status |
+| Term | Definition | Standard source / status |
 |---|---|---|
 | <span id="glossary-source-target"><strong>Source and target task or domain</strong></span> | The source task or domain is where the reusable knowledge originates. The target task or domain is where that knowledge is applied or adapted. | **Standard context only:** [ISO/IEC 23053:2022, 7.7](https://www.iso.org/standard/74438.html) discusses transferring a pretrained model to a similar task in a different domain; no separate definitions of source and target domain were identified. |
 | <span id="glossary-transfer-types"><strong>Inductive, transductive and unsupervised transfer learning</strong></span> | Inductive transfer uses source-task knowledge to support a different target task; transductive transfer applies knowledge across domains while retaining the same task; unsupervised transfer addresses settings in which labelled data are unavailable for both source and target tasks. | **No formal definitions identified** for these transfer-learning subtypes in the selected standards. |

@@ -31,7 +31,15 @@
     ];
     let points = initialPoints.map(([x, y, label], index) => ({ x, y, label, initialIndex: index }));
     let selected = -1;
+    const initialModel = { w: 1, b: 0 };
+    const learningRate = 3;
+    const maxEpochs = 600;
+    const epochsPerFrame = 3;
+    let model = { ...initialModel };
+    let epoch = 0;
+    let timer = null;
     const threshold = el("supervised-threshold");
+    const trainButton = el("supervised-train");
     const labels = el("supervised-labels");
     const pointClass = el("supervised-point-class");
     const canvas = el("supervised-canvas");
@@ -55,12 +63,51 @@
       ];
     }
 
+    const sigmoid = (z) => 1 / (1 + Math.exp(-z));
+    const learnedCut = () => (model.w > 1e-6 ? -model.b / model.w : model.b > 0 ? -Infinity : Infinity);
+
+    // One full-batch gradient-descent step on the logistic loss against the observed (possibly wrong) labels.
+    function trainEpoch() {
+      if (!points.length) return;
+      let gradW = 0, gradB = 0;
+      points.forEach((point) => {
+        const error = sigmoid(model.w * point.x + model.b) - observedLabel(point);
+        gradW += error * point.x;
+        gradB += error;
+      });
+      model.w -= learningRate * gradW / points.length;
+      model.b -= learningRate * gradB / points.length;
+      epoch++;
+    }
+
+    function loss() {
+      if (!points.length) return 0;
+      const eps = 1e-9;
+      return points.reduce((sum, point) => {
+        const p = sigmoid(model.w * point.x + model.b);
+        return sum - (observedLabel(point) ? Math.log(p + eps) : Math.log(1 - p + eps));
+      }, 0) / points.length;
+    }
+
+    function stopTraining() {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+      trainButton.textContent = epoch >= maxEpochs ? "Training finished" : "Train";
+      trainButton.disabled = epoch >= maxEpochs;
+    }
+
     function draw() {
       const ctx = canvas.getContext("2d");
       const px = (x) => padding + x * (canvas.width - 2 * padding);
       const py = (y) => canvas.height - padding - y * (canvas.height - 2 * padding);
       drawAxes(ctx, canvas.width, canvas.height, padding, "object width", "object height");
-      const cut = Number(threshold.value);
+      const rawCut = learnedCut();
+      const cut = clamp(rawCut, 0, 1);
+      const left = px(0), right = px(1), boundary = px(cut);
+      ctx.fillStyle = "rgba(29, 78, 216, 0.07)";
+      ctx.fillRect(left, padding, boundary - left, canvas.height - 2 * padding);
+      ctx.fillStyle = "rgba(199, 91, 18, 0.09)";
+      ctx.fillRect(boundary, padding, right - boundary, canvas.height - 2 * padding);
       ctx.strokeStyle = colours.dark;
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 4]);
@@ -68,7 +115,7 @@
       ctx.setLineDash([]);
       let correct = 0, noisy = 0;
       points.forEach((point, index) => {
-        const predicted = point.x >= cut ? 1 : 0;
+        const predicted = model.w * point.x + model.b >= 0 ? 1 : 0;
         const observed = observedLabel(point);
         if (predicted === point.label) correct++;
         if (observed !== point.label) noisy++;
@@ -77,9 +124,10 @@
         ctx.lineWidth = index === selected ? 4 : observed !== point.label ? 3 : 1;
         ctx.beginPath(); ctx.arc(px(point.x), py(point.y), 6, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
       });
-      el("supervised-threshold-value").textContent = cut.toFixed(2);
+      threshold.value = String(cut);
+      el("supervised-threshold-value").textContent = Number.isFinite(rawCut) ? rawCut.toFixed(2) : "none";
       const accuracy = points.length ? correct / points.length * 100 : 0;
-      el("supervised-stats").textContent = `Points = ${points.length} | Threshold = ${cut.toFixed(2)} | Accuracy against true labels = ${accuracy.toFixed(0)}% | Incorrect training labels = ${noisy}/${points.length}. ${selected >= 0 ? `Point ${selected + 1} is selected.` : "Select a point to relabel it."}`;
+      el("supervised-stats").textContent = `Epoch = ${epoch} | w = ${model.w.toFixed(2)} | b = ${model.b.toFixed(2)} | Loss on training labels = ${loss().toFixed(3)} | Points = ${points.length} | Threshold (-b/w) = ${Number.isFinite(rawCut) ? rawCut.toFixed(2) : "none"} | Accuracy against true labels = ${accuracy.toFixed(0)}% | Incorrect training labels = ${noisy}/${points.length}. ${selected >= 0 ? `Point ${selected + 1} is selected.` : "Select a point to relabel it."}`;
     }
 
     function nearest(px, py) {
@@ -115,7 +163,28 @@
         draw();
       }
     });
-    threshold.addEventListener("input", draw);
+    // Dragging the slider sets the boundary by hand; training then continues from there.
+    threshold.addEventListener("input", () => {
+      model.w = Math.max(model.w, 1);
+      model.b = -model.w * Number(threshold.value);
+      draw();
+    });
+    trainButton.addEventListener("click", () => {
+      if (timer !== null) { stopTraining(); draw(); return; }
+      if (epoch >= maxEpochs) return;
+      trainButton.textContent = "Pause";
+      timer = setInterval(() => {
+        for (let i = 0; i < epochsPerFrame && epoch < maxEpochs; i++) trainEpoch();
+        if (epoch >= maxEpochs) stopTraining();
+        draw();
+      }, 50);
+    });
+    el("supervised-step").addEventListener("click", () => {
+      if (epoch >= maxEpochs) return;
+      trainEpoch();
+      if (epoch >= maxEpochs) stopTraining();
+      draw();
+    });
     labels.addEventListener("change", draw);
     pointClass.addEventListener("change", () => {
       if (selected >= 0) points[selected].label = Number(pointClass.value);
@@ -124,7 +193,9 @@
     el("supervised-reset").addEventListener("click", () => {
       points = initialPoints.map(([x, y, label], index) => ({ x, y, label, initialIndex: index }));
       selected = -1;
-      threshold.value = "0.5";
+      model = { ...initialModel };
+      epoch = 0;
+      stopTraining();
       labels.value = "clean";
       pointClass.value = "0";
       draw();
